@@ -4,6 +4,10 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](http://keepachangelog.com/en/1.0.0/)
 and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.html).
 
+## Unreleased
+### Fixed
+- Validate mode, area and locale of static file requests before copying the SVG assets to var/view_preprocessed.
+
 ## 1.6.0
 ### Updated
 - Add frontend client-side developer mode compilation for static assets managing svg-fill less action and svg files compilation on var/view_preprocessed folder.

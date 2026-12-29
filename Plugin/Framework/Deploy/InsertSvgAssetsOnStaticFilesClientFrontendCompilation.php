@@ -5,8 +5,12 @@ namespace MageOS\UIkitTheme\Plugin\Framework\Deploy;
 use Magento\Deploy\Package\Package;
 use Magento\Deploy\Service\DeployPackage;
 use Magento\Deploy\Service\DeployStaticFile;
+use Magento\Framework\App\Area;
+use Magento\Framework\App\DeploymentConfig;
 use Magento\Framework\App\Filesystem\DirectoryList;
 use Magento\Framework\App\ObjectManager;
+use Magento\Framework\App\State;
+use Magento\Framework\Config\ConfigOptionsListConstants;
 use Magento\Framework\Exception\FileSystemException;
 use Magento\Framework\Filesystem;
 use Magento\Theme\Model\ResourceModel\Theme\CollectionFactory as ThemeCollectionFactory;
@@ -14,6 +18,7 @@ use MageOS\UIkitTheme\Helper\ThemeResolver;
 use Magento\Framework\Component\ComponentRegistrar;
 use Magento\Framework\Filesystem\Driver\File;
 use Magento\Framework\App\RequestInterface;
+use Magento\Framework\Validator\Locale as LocaleValidator;
 use Magento\Theme\Model\Theme;
 
 class InsertSvgAssetsOnStaticFilesClientFrontendCompilation
@@ -69,6 +74,21 @@ class InsertSvgAssetsOnStaticFilesClientFrontendCompilation
     protected File $driver;
 
     /**
+     * @var State
+     */
+    protected State $state;
+
+    /**
+     * @var DeploymentConfig
+     */
+    protected DeploymentConfig $deploymentConfig;
+
+    /**
+     * @var LocaleValidator
+     */
+    protected LocaleValidator $localeValidator;
+
+    /**
      * @param DeployStaticFile $deployStaticFile
      * @param Filesystem\DirectoryList $dir
      * @param Filesystem $filesystem
@@ -76,6 +96,9 @@ class InsertSvgAssetsOnStaticFilesClientFrontendCompilation
      * @param ThemeResolver $themeResolver
      * @param ComponentRegistrar $componentRegistrar
      * @param RequestInterface $request
+     * @param State $state
+     * @param DeploymentConfig $deploymentConfig
+     * @param LocaleValidator $localeValidator
      * @param File|null $driver
      * @throws FileSystemException
      */
@@ -87,6 +110,9 @@ class InsertSvgAssetsOnStaticFilesClientFrontendCompilation
         ThemeResolver $themeResolver,
         ComponentRegistrar $componentRegistrar,
         RequestInterface $request,
+        State $state,
+        DeploymentConfig $deploymentConfig,
+        LocaleValidator $localeValidator,
         ?File $driver = null
     )
     {
@@ -98,6 +124,9 @@ class InsertSvgAssetsOnStaticFilesClientFrontendCompilation
         $this->themeResolver = $themeResolver;
         $this->componentRegistrar = $componentRegistrar;
         $this->request = $request;
+        $this->state = $state;
+        $this->deploymentConfig = $deploymentConfig;
+        $this->localeValidator = $localeValidator;
         $this->driver = $driver ?: ObjectManager::getInstance()->get(File::class);
     }
 
@@ -110,12 +139,23 @@ class InsertSvgAssetsOnStaticFilesClientFrontendCompilation
         \Magento\Framework\App\StaticResource $subject
     ): array
     {
-        $path = $this->request->get('resource');
-        $safePath = $this->driver->getRealPathSafety($path);
-        $parts = explode('/', $safePath, 6);
-        if (count($parts) < 5) {
-            //Checking that path contains all required parts and is not above static folder.
-            throw new \InvalidArgumentException("Requested path '$path' is wrong.");
+        // This runs before core validates the request, so apply the same checks before writing any files.
+        if ($this->state->getMode() === State::MODE_PRODUCTION
+            && !$this->deploymentConfig->getConfigData(
+                ConfigOptionsListConstants::CONFIG_PATH_SCD_ON_DEMAND_IN_PRODUCTION
+            )
+        ) {
+            return [];
+        }
+
+        $path = ltrim((string)$this->request->get('resource'), '/');
+        $parts = explode('/', $this->driver->getRealPathSafety($path), 6);
+        if (count($parts) < 5
+            || $parts[0] !== Area::AREA_FRONTEND
+            || !$this->localeValidator->isValid($parts[3])
+        ) {
+            // Core rejects invalid paths itself.
+            return [];
         }
         $currentThemePath = $parts[1] . '/' . $parts[2];
         $themeArrayList = $this->themeResolver->getThemeList($this->themeCollectionFactory->create()->getItems());

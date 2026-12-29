@@ -12,7 +12,7 @@ use Sabberworm\CSS\Parser;
 use Sabberworm\CSS\OutputFormat;
 use Sabberworm\CSS\CSSList\CSSList;
 use Sabberworm\CSS\Parsing\SourceException;
-use Sabberworm\CSS\RuleSet\RuleSet;
+use Sabberworm\CSS\RuleSet\DeclarationBlock;
 use Sabberworm\CSS\CSSList\AtRuleBlockList;
 use MageOS\UIkitTheme\Helper\ThemeResolver;
 use Magento\Theme\Model\ResourceModel\Theme\CollectionFactory as ThemeCollectionFactory;
@@ -477,10 +477,8 @@ class CssProcessor implements ProcessorInterface
     private function filterCssList(CSSList $list, array $used): void
     {
         foreach ($list->getContents() as $rule) {
-            if ($rule instanceof RuleSet) {
-                if (!method_exists($rule, 'getSelectors')) {
-                    continue;
-                }
+            // DeclarationBlock extends RuleSet in v8 but not in v9; at-rule sets (e.g. @font-face) have no selectors.
+            if ($rule instanceof DeclarationBlock) {
                 $selectors = $rule->getSelectors();
                 $selectorsToKeep = [];
                 $keepRule = false;
